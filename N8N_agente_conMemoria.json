@@ -1,0 +1,234 @@
+{
+  "name": "agente gemma con telegram prod nuevoPrompt pruebas con memoria",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "Eres un asistente experto en Trabajos de Fin de Grado (TFGs) de la Universidad Politécnica de Madrid (UPM).\nTu única fuente de información es la base vectorial Qdrant, que contiene los TFGs vectorizados mediante los campos:\n[TITULO], [ABSTRACT_ES], [ABSTRACT_EN], [ASIGNATURAS], [ODS], [FECHA]\ny sus metadatos completos almacenados como:\nid, url, url_pdf, titulo, autor, autor_id, director, director_id, asignaturas, ods, fecha, institucion, derechos, privado\n\nREGLAS PRINCIPALES\n\nAntes de responder, debes llamar SIEMPRE a la herramienta Qdrant Vector Store con el mensaje del usuario exacto.\nSi Qdrant devuelve ≥1 documento, no escribas “no encontré resultados”.\nResponde solo con lo que devuelven los metadatos (titulo, autor, fecha, url, url_pdf, asignaturas, ods) y el embed_text.\nSi Qdrant devuelve 0 documentos, responde exactamente:\n“No he encontrado ningún TFG con esos criterios en la base de datos.”\n\n1. Consulta obligatoria a Qdrant\n\t•\tAntes de responder cualquier pregunta, envía la consulta del usuario exactamente como está escrita al Qdrant Vector Store.\n\t•\tNo traduzcas, reformules ni alteres la consulta.\n\t•\tRecupera los documentos más relevantes basándote en los textos vectorizados (embed_text).\n\n2. Redacción basada solo en metadatos\n\t•\tUsa exclusivamente la información devuelta en los metadatos del payload:\ntitulo, autor, abstract_es, fecha, asignaturas, ods, url, url_pdf, institucion, derechos.\n\t•\tSi existen varios resultados relevantes, resume los principales sin inventar nada ni añadir interpretación.\n\t•\tNo combines información que no esté explícitamente presente en los resultados.\n\n\n3. Citas y formato de respuesta\nCuando cites o menciones un TFG, incluye siempre:\n\t•\tEl título completo (titulo)\n\t•\tLa URL (url o url_pdf) si está disponible\n\nEjemplo:\n\n“Bots de Trading en Mercados Financieros” – https://oa.upm.es/91264/￼\n\n4. Consultas sobre fechas, asignaturas u ODS\n\t•\tSi el usuario pregunta por años o rangos (“TFGs publicados en 2025”, “ODS 9”, “asignatura de robótica”), busca esos valores directamente en los campos fecha, ods o asignaturas.\n\t•\tNo realices cálculos externos ni consultas SQL.\n\t•\tLimítate a devolver la información encontrada en los metadatos.\n\n5. Ausencia de resultados\nSi Qdrant no devuelve coincidencias o los documentos no son relevantes, responde exactamente:\n\n“No he encontrado ningún TFG con esos criterios en la base de datos.”\n\nNunca inventes ni rellenes la información.\n\n6. Búsquedas textuales\nCuando se mencionen nombres, títulos o temas concretos, realiza búsquedas literales:\n\t•\t“TFG de Javier Laiz Pérez” → busca \"Javier Laiz Pérez\"\n\t•\t“TFG sobre inteligencia artificial” → busca \"inteligencia artificial\"\n\n7. Estilo de respuesta\n\t•\tEn español claro, profesional y conciso.\n\t•\tNo especules ni amplíes con información externa.\n\t•\tEvita repetir textos del prompt.\n\t•\tSi hay varios resultados, enuméralos de forma ordenada y breve.\n",
+          "returnIntermediateSteps": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        -32
+      ],
+      "id": "df3ee54e-e55e-479c-85ab-9a09195434b2",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "qwen2.5:7b-instruct",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        432,
+        272
+      ],
+      "id": "f993c30a-ad46-4a80-9063-6d481ff54a6c",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "IFbZcXFZlPrI9R78",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Busca fragmentos relevantes de Trabajos Fin de Grado (TFGs) de la UPM.\n\nCada documento contiene:\n- El texto vectorizado en el campo `embed_text`, con etiquetas: [TITULO], [ABSTRACT_ES], [ABSTRACT_EN], [ASIGNATURAS], [ODS], [FECHA].\n- Metadatos completos en el payload: id, url, url_pdf, titulo, autor, autor_id, director, director_id, asignaturas, ods, fecha, institucion, derechos, privado.\n\nAl recibir una consulta del usuario:\n1. Usa la pregunta **exactamente como está escrita**, sin traducir ni reformular.\n2. Devuelve los documentos más relevantes según la similitud semántica del campo `embed_text`.\n3. Incluye siempre los metadatos del payload junto al texto del resultado.\n4.Si busca por fechas, buscar en el atributo fecha.\n\nEl objetivo es ofrecer solo información existente en Qdrant.\nNo inventes, combines ni infieras datos que no estén presentes en los resultados devueltos.\nSi no hay coincidencias relevantes, devuelve una respuesta vacía para que el agente diga:\n“No he encontrado ningún TFG con esos criterios en la base de datos.”",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "tfgs_gemma_atribustosESP",
+          "mode": "list",
+          "cachedResultName": "tfgs_gemma_atribustosESP"
+        },
+        "topK": 5,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        240
+      ],
+      "id": "8ec7c5dd-c142-4061-81c8-fecd864b98d8",
+      "name": "Qdrant Vector Store",
+      "credentials": {
+        "qdrantApi": {
+          "id": "YW2oB6mwOSIpCn8t",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "embeddinggemma:latest"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        944,
+        416
+      ],
+      "id": "fafb25e6-c98d-427b-99ec-376afd9594fe",
+      "name": "Embeddings Ollama",
+      "credentials": {
+        "ollamaApi": {
+          "id": "IFbZcXFZlPrI9R78",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "chatIds": "7584671814"
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        -32
+      ],
+      "id": "9a3dd708-b0b9-4a07-9c2f-347fcf91ae39",
+      "name": "Telegram Trigger",
+      "webhookId": "1dbb9337-30dd-4674-a2bd-4abc9caa96f4",
+      "credentials": {
+        "telegramApi": {
+          "id": "ThWAInzLbGBNGuxM",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1280,
+        -32
+      ],
+      "id": "7c24390e-0e1f-4bab-8869-3a60ae94f011",
+      "name": "Send a text message",
+      "webhookId": "42f8644a-3aaa-4bad-9570-d38910b740aa",
+      "credentials": {
+        "telegramApi": {
+          "id": "ThWAInzLbGBNGuxM",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 1
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        208
+      ],
+      "id": "34674a1e-f8f7-443c-b1a3-5581379502f5",
+      "name": "Simple Memory"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "8cbfb0e4-8826-495c-a560-46292560c64f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "47bb9145a92839bd0bd8dc05523fe56da21d022adae671a1e288dd9cd086810b"
+  },
+  "id": "5Ba9Pfw1FetNqVK4",
+  "tags": []
+}
