@@ -1,0 +1,882 @@
+{
+  "name": "Scrapping flujo carga datos gemma DEF",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "tfgs_gemma_atribustosESP",
+          "mode": "list",
+          "cachedResultName": "tfgs_gemma_atribustosESP"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        -224,
+        80
+      ],
+      "id": "b7cb458a-61b5-49b5-a63f-68a6ea3555bf",
+      "name": "Qdrant Vector Store",
+      "credentials": {
+        "qdrantApi": {
+          "id": "YW2oB6mwOSIpCn8t",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "embeddinggemma:latest"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        320
+      ],
+      "id": "149ef75c-34b4-4a49-afd8-63e08a5f1f0f",
+      "name": "Embeddings Ollama",
+      "credentials": {
+        "ollamaApi": {
+          "id": "IFbZcXFZlPrI9R78",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('Creación vector y metadatos').item.json.embed_text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "payload",
+                "value": "={{ $('Creación vector y metadatos').item.json.payload }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        256
+      ],
+      "id": "5ca7c07a-fbe1-4d6a-aa81-a4dce666666f",
+      "name": "Default Data Loader",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "chunkSize": 800,
+        "chunkOverlap": 100,
+        "options": {
+          "splitCode": "markdown"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        432
+      ],
+      "id": "5d35e9dc-404e-4b3c-9c99-8daa27f7b35c",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "url": "https://oa.upm.es/cgi/search/archive/advanced?exp=0%7C1%7C-date%2Fcreators_name%2Ftitle%7Carchive%7C-%7Cinstitution%3Ainstitution%3AANY%3AEQ%3AETSI_Sistemas_Infor%7Ctype%3Atype%3AANY%3AEQ%3Aother%7C-%7Ceprint_status%3Aeprint_status%3AANY%3AEQ%3Aarchive%7Cmetadata_visibility%3Ametadata_visibility%3AANY%3AEQ%3Ashow&screen=Search&_action_search=1&cache=51481180&order=-date%2Fcreators_name%2Ftitle&search_offset=0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2928,
+        496
+      ],
+      "id": "2958cf49-aea0-4bd9-972f-cc8af38a4955",
+      "name": "Obtener página web de la OA"
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = String($input.first().json.data ?? '');\n\nconst regex = /<span[^>]*class=\"[^\"]*\\bep_search_number\\b[^\"]*\"[^>]*>(.*?)<\\/span>/gis;\nconst numeros = [];\nlet encontrado;\nwhile ((encontrado = regex.exec(html)) !== null) {\n  const txt = encontrado[1].replace(/<[^>]+>/g, '').trim();\n  const n = parseInt(txt.replace(/[^\\d]/g, ''), 10);\n  if (!Number.isNaN(n)) numeros.push(n);\n}\n\nconst total = numeros[2] ?? 0;\n\nconst salto = 25;\nlet paginas = Math.ceil(total / salto);\n\nconst BASE =\n  'https://oa.upm.es/cgi/search/archive/advanced?order=-date%2Fcreators_name%2Ftitle&cache=51481180&exp=0%7C1%7C-date%2Fcreators_name%2Ftitle%7Carchive%7C-%7Cinstitution%3Ainstitution%3AANY%3AEQ%3AETSI_Sistemas_Infor%7Ctype%3Atype%3AANY%3AEQ%3Aother%7C-%7Ceprint_status%3Aeprint_status%3AANY%3AEQ%3Aarchive%7Cmetadata_visibility%3Ametadata_visibility%3AANY%3AEQ%3Ashow&screen=Search&_action_search=1&search_offset=';\n\nconst out = [];\nfor (let i = 0; i < paginas; i++) {\n  const offset = i * salto;\n  const url = `${BASE}${offset}`;\n  out.push({\n    json: {\n      pagina: i + 1,\n      offset,\n      url\n    }\n  });\n}\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2624,
+        496
+      ],
+      "id": "d13986bf-001b-4106-95c9-48c016135dac",
+      "name": "Extracción de páginas"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2208,
+        752
+      ],
+      "id": "1fe0755e-6769-4868-86bb-430cf0c892ce",
+      "name": "Obtener página de TFG"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "href",
+              "cssSelector": ".ep_search_result > div:nth-child(2) a[href^=\"https://oa.upm.es/\"]",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -2032,
+        864
+      ],
+      "id": "91c4fc28-aa73-4f6c-8522-150d5f671146",
+      "name": "Extraer link TFG"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -2416,
+        656
+      ],
+      "id": "96c534bc-7d11-4700-9afc-58220007ea53",
+      "name": "Recorrer página"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -3200,
+        496
+      ],
+      "id": "51e408c5-8bde-4c09-9d1d-e55900540717",
+      "name": "Ejecutar"
+    },
+    {
+      "parameters": {
+        "jsCode": "const hrefs = $input.first().json.href|| [];\nconst urlsFiltradas = [];\n\nconst reBase = /^https:\\/\\/oa\\.upm\\.es\\/\\d+\\/$/;\n\nfor (const url of hrefs) {\n  if (reBase.test(url)) {\n    urlsFiltradas.push(url);\n  }\n}\n\nconst out = Array.from(new Set(urlsFiltradas));\n\nreturn out.map(u => ({ json: { url: u } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1856,
+        1008
+      ],
+      "id": "0bfe72a0-21c8-4f3e-8eb5-6812eea35024",
+      "name": "Limpiar link"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1312,
+        736
+      ],
+      "id": "434518f0-12e2-4b19-9c2a-59e7cdd9d547",
+      "name": "Obtener página TFG"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1616,
+        640
+      ],
+      "id": "17a82c7a-1d43-463f-a2a4-b6988846eac1",
+      "name": "Recorrer página TFG"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  ...$json,\n  private: true\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        688
+      ],
+      "id": "da007122-8d03-4499-a74b-5cf76dd011a5",
+      "name": "Privado"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  ...$json,\n  private: false\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        1008
+      ],
+      "id": "8061ebb0-4ffe-402c-b14e-adcdfa74d1f8",
+      "name": "No privado"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "creators_name",
+              "cssSelector": "meta[name=\"eprints.creators_name\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "creators_id",
+              "cssSelector": "meta[name=\"eprints.creators_id\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "contributors_name",
+              "cssSelector": "meta[name=\"eprints.contributors_name\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "contributors_id",
+              "cssSelector": "meta[name=\"eprints.contributors_id\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "title",
+              "cssSelector": "meta[name=\"eprints.title\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "subjects",
+              "cssSelector": "meta[name=\"eprints.subjects\"] ",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "abstract",
+              "cssSelector": "meta[name=\"eprints.abstract\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "date",
+              "cssSelector": "meta[name=\"eprints.date\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "document_url",
+              "cssSelector": "meta[name=\"eprints.document_url\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "ods",
+              "cssSelector": "meta[name=\"eprints.ods\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "dc_publisher",
+              "cssSelector": "meta[name=\"DC.publisher\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "dc_rights",
+              "cssSelector": "meta[name=\"DC.rights\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        688
+      ],
+      "id": "dfb796a0-5e1e-48af-aa11-0094bcdaa284",
+      "name": "Extracción atributos"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "creators_name",
+              "cssSelector": "meta[name=\"eprints.creators_name\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "creators_id",
+              "cssSelector": "meta[name=\"eprints.creators_id\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "contributors_name",
+              "cssSelector": "meta[name=\"eprints.contributors_name\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "contributors_id",
+              "cssSelector": "meta[name=\"eprints.contributors_id\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "title",
+              "cssSelector": "meta[name=\"eprints.title\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "subjects",
+              "cssSelector": "meta[name=\"eprints.subjects\"] ",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "abstract",
+              "cssSelector": "meta[name=\"eprints.abstract\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "date",
+              "cssSelector": "meta[name=\"eprints.date\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "document_url",
+              "cssSelector": "meta[name=\"eprints.document_url\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "ods",
+              "cssSelector": "meta[name=\"eprints.ods\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "dc_publisher",
+              "cssSelector": "meta[name=\"DC.publisher\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            },
+            {
+              "key": "dc_rights",
+              "cssSelector": "meta[name=\"DC.rights\"]",
+              "returnValue": "attribute",
+              "attribute": "content",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        1008
+      ],
+      "id": "b591b115-1f15-45da-a290-e6bb174e4f80",
+      "name": "Extracción atributos1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = { ...$json };\n\nconst abs = Array.isArray(data.abstract)\n  ? data.abstract.join(' ')\n  : String(data.abstract || '').trim();\n\n\nconst parts = abs.split(/\\n*\\s*ABSTRACT\\s*\\n*/i);\n\nconst abstract_spanish = parts[0]?.trim() || '';\nconst abstract_english = parts[1]?.trim() || '';\n\ndelete data.abstract;\ndata.abstract_spanish = abstract_spanish;\ndata.abstract_english = abstract_english;\n\nreturn data;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        1008
+      ],
+      "id": "0432738d-db73-41a8-bac7-c8ebf10e471a",
+      "name": "Separar abstract"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      ...$items(\"Extracción atributos\")[0].json,\n      private: $('Privado').first().json.private\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        688
+      ],
+      "id": "426fef68-11cd-4489-b8e6-fa6cd877bb62",
+      "name": "Unir privado"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      ...$items(\"Extracción atributos1\")[0].json,\n      private: $('No privado').first().json.private\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        1008
+      ],
+      "id": "896fee02-4d10-400c-a8e8-0c2fa00cb579",
+      "name": "Unir no privado"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const arr = v => Array.isArray(v) ? v.filter(x => x != null && String(x).trim() !== '') : (v == null ? [] : [v]);\nconst first = v => arr(v)[0] ?? '';\n\nconst normalizeText = (s, max = 300000) => {\n  let t = String(s ?? '');\n\n  t = t.replace(/\\r\\n?/g, '\\n');\n  t = t.replace(/[ \\t]+\\n/g, '\\n');\n  t = t.replace(/\\n[ \\t]+/g, '\\n');\n  t = t.replace(/\\n{2,}/g, '\\n');\n  t = t.replace(/\\n{3,}/g, '\\n');\n  t = t.replace(/([^\\n])\\n(?!\\n)/g, '$1 ');\n\n  return t\n    .normalize('NFC')\n    .replace(/[^\\S\\n\\t]+/g, ' ')                  \n    .replace(/[\\u0000-\\u0008\\u000B-\\u001F\\u007F]/g, ' ')\n    .replace(/^\\s*(abstract|resumen)\\s*[:\\-–—]?\\s*/i, '')\n    .replace(/^[\\s:;,\\-–—]+/, '')                 \n    .trim()\n    .slice(0, max);\n};\n\nconst id =(first($json.document_url).match(/oa\\.upm\\.es\\/(\\d+)/)?.[1] ?? '');\n\nconst url    = id ? `https://oa.upm.es/${id}` : '';\nconst docUrl = first($json.document_url);\n\nconst title = normalizeText($json.title || $json['título']);\n\nconst rawEs = first($json.abstract_spanish) || first($json.abstract_es);\nconst rawEn = first($json.abstract_english) || first($json.abstract_en);\n\nconst absES = normalizeText(rawEs) || null;\nconst absEN = normalizeText(rawEn) || null;\n\nconst p = [\n  id,\n  title,\n  JSON.stringify(arr($json.creators_name)),\n  JSON.stringify(arr($json.creators_id)),\n  JSON.stringify(arr($json.contributors_name)),\n  JSON.stringify(arr($json.contributors_id)),\n  JSON.stringify(arr($json.subjects)),\n  JSON.stringify(arr($json.ods)),\n  first($json.date) || null,\n  url || null,\n  docUrl || null,\n  first($json.dc_publisher) || null,\n  JSON.stringify(arr($json.dc_rights)),\n  Boolean($json.private),\n  absES,\n  absEN\n];\n\nreturn { json: { params: p } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1136,
+        384
+      ],
+      "id": "f0ac5b39-da4e-4066-b4f9-b1deded817b9",
+      "name": "Unir atributos y normalizar"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO tfg (\n  id,\n  title,\n  creators_name,\n  creators_id,\n  contributors_name,\n  contributors_id,\n  subjects,\n  ods,\n  date,\n  url,\n  document_url,\n  dc_publisher,\n  dc_rights,\n  private,\n  abstract_es,\n  abstract_en,\n  created_at,\n  updated_at\n)\nVALUES (\n  $1,\n  $2,\n  $3::jsonb,\n  $4::jsonb,\n  $5::jsonb,\n  $6::jsonb,\n  $7::jsonb,\n  $8::jsonb,\n  $9,\n  $10,\n  $11,\n  $12,\n  $13::jsonb,\n  $14,\n  $15,\n  $16,\n  now(),\n  now()\n)\nON CONFLICT (id) DO UPDATE SET\n  title             = EXCLUDED.title,\n  creators_name     = EXCLUDED.creators_name,\n  creators_id       = EXCLUDED.creators_id,\n  contributors_name = EXCLUDED.contributors_name,\n  contributors_id   = EXCLUDED.contributors_id,\n  subjects          = EXCLUDED.subjects,\n  ods               = EXCLUDED.ods,\n  date              = EXCLUDED.date,\n  url               = EXCLUDED.url,\n  document_url      = EXCLUDED.document_url,\n  dc_publisher      = EXCLUDED.dc_publisher,\n  dc_rights         = EXCLUDED.dc_rights,\n  private           = EXCLUDED.private,\n  abstract_es       = EXCLUDED.abstract_es,\n  abstract_en       = EXCLUDED.abstract_en,\n  updated_at        = now()\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -672,
+        416
+      ],
+      "id": "f1eab344-b000-4cbe-9a96-e36a9444d479",
+      "name": "Insertar TFG",
+      "credentials": {
+        "postgres": {
+          "id": "xbjLMeSWKDybS9GC",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const p = $json.params;\n\nif (!Array.isArray(p) || p.length < 16) {\n  throw new Error('Faltan parámetros: esperaba 16 posiciones en `params`.');\n}\n\nconst obj = {\n  id: p[0],\n  title: p[1] || '',\n  creators_name: JSON.parse(p[2]  || '[]'),\n  creators_id: JSON.parse(p[3]  || '[]'),\n  contributors_name: JSON.parse(p[4] || '[]'),\n  contributors_id: JSON.parse(p[5]  || '[]'),\n  subjects: JSON.parse(p[6]  || '[]'),\n  ods: JSON.parse(p[7]  || '[]'),\n  date: p[8] || null,\n  url: p[9] || null,\n  document_url: p[10] || null,\n  dc_publisher: p[11] || null,\n  dc_rights: JSON.parse(p[12] || '[]'),\n  private: Boolean(p[13]),\n  abstract_es: p[14] || '',\n  abstract_en: p[15] || '',\n};\n\nconst list = a => (Array.isArray(a) ? a : []).filter(Boolean).join(', ');\nconst year = (obj.date || '').slice(0, 4);\n\nconst embed_text = [\n  obj.title && `[TITULO] ${obj.title}`,\n  obj.abstract_es && `[ABSTRACT_ES] ${obj.abstract_es}`,\n  obj.abstract_en && `[ABSTRACT_EN] ${obj.abstract_en}`,\n  obj.subjects?.length && `[ASIGNATURAS] ${list(obj.subjects)}`,\n  obj.ods?.length && `[ODS] ${list(obj.ods)}`,\n  year && `[FECHA] ${year}`,\n].filter(Boolean).join(' ');\n\nconst payload = {\n  id: obj.id,\n  url: obj.url,\n  url_pdf: obj.document_url,\n  titulo: obj.title,\n  autor: obj.creators_name,\n  autor_id: obj.creators_id,\n  director: obj.contributors_name,\n  directo_id: obj.contributors_id,\n  asignaturas: obj.subjects,\n  ods: obj.ods,\n  fecha: obj.date,\n  institucion: obj.dc_publisher,\n  derechos: obj.dc_rights,\n  privado: obj.private,\n};\n\nreturn {\n  json: {\n    embed_text,\n    payload\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        80
+      ],
+      "id": "3f6d7cbd-40d6-496b-a0da-c74d340591c4",
+      "name": "Creación vector y metadatos"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        1008
+      ],
+      "id": "307dfb4f-1f49-4e97-adcc-be69c0ac977a",
+      "name": "Tiempo de espera",
+      "webhookId": "4dfccf67-c84a-4c1f-b0e8-690aa8739827"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d918e6ab-1fea-4684-8024-f7b46242f5c3",
+              "leftValue": "={{ /Acceso permitido solamente a usuarios en el campus de la UPM/i.test( String($json.data ?? \"\") ) }}",
+              "rightValue": "Acceso permitido solamente a usuarios en el campus de la UPM",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -928,
+        848
+      ],
+      "id": "7c189d28-61d7-475f-af91-6e33a32063d8",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener página web de la OA": {
+      "main": [
+        [
+          {
+            "node": "Extracción de páginas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extracción de páginas": {
+      "main": [
+        [
+          {
+            "node": "Recorrer página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener página de TFG": {
+      "main": [
+        [
+          {
+            "node": "Extraer link TFG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer link TFG": {
+      "main": [
+        [
+          {
+            "node": "Limpiar link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recorrer página": {
+      "main": [
+        [
+          {
+            "node": "Recorrer página TFG",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obtener página de TFG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar": {
+      "main": [
+        [
+          {
+            "node": "Obtener página web de la OA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar link": {
+      "main": [
+        [
+          {
+            "node": "Recorrer página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener página TFG": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recorrer página TFG": {
+      "main": [
+        [
+          {
+            "node": "Unir atributos y normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obtener página TFG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Privado": {
+      "main": [
+        [
+          {
+            "node": "Extracción atributos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No privado": {
+      "main": [
+        [
+          {
+            "node": "Extracción atributos1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extracción atributos": {
+      "main": [
+        [
+          {
+            "node": "Unir privado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extracción atributos1": {
+      "main": [
+        [
+          {
+            "node": "Unir no privado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar abstract": {
+      "main": [
+        [
+          {
+            "node": "Tiempo de espera",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir privado": {
+      "main": [
+        [
+          {
+            "node": "Separar abstract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir no privado": {
+      "main": [
+        [
+          {
+            "node": "Separar abstract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unir atributos y normalizar": {
+      "main": [
+        [
+          {
+            "node": "Creación vector y metadatos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Insertar TFG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Creación vector y metadatos": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tiempo de espera": {
+      "main": [
+        [
+          {
+            "node": "Recorrer página TFG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Privado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No privado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ba8dd9b9-fd01-4b90-9761-777dda4d5a2f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "47bb9145a92839bd0bd8dc05523fe56da21d022adae671a1e288dd9cd086810b"
+  },
+  "id": "X2YByeiScQr6it7O",
+  "tags": []
+}
